@@ -5,6 +5,7 @@ namespace YuzTanima.Modeller
     public class TespitEdilenYuz
     {
         public Rect Konum { get; }
+        public TanimaSonucu Sonuc { get; set; }
 
         public TespitEdilenYuz(Rect konum)
         {

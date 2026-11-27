@@ -1,6 +1,7 @@
 using System;
 using System.IO;
 using OpenCvSharp;
+using YuzTanima.Servisler;
 
 namespace YuzTanima.Yardimcilar
 {
@@ -16,6 +17,16 @@ namespace YuzTanima.Yardimcilar
                 return null;
             }
             return resim;
+        }
+
+        public static void DosyayaYaz(Mat resim, string dosyaYolu)
+        {
+            byte[] veri;
+            if (!Cv2.ImEncode(".png", resim, out veri))
+            {
+                throw new IOException("Görüntü PNG olarak kaydedilemedi.");
+            }
+            File.WriteAllBytes(dosyaYolu, veri);
         }
 
         public static Mat Kucult(Mat resim, int enFazlaGenislik, int enFazlaYukseklik)
@@ -37,6 +48,18 @@ namespace YuzTanima.Yardimcilar
             Cv2.CvtColor(renkli, gri, ColorConversionCodes.BGR2GRAY);
             Cv2.EqualizeHist(gri, gri);
             return gri;
+        }
+
+        public static Mat YuzuHazirla(Mat griKare, Rect yuz)
+        {
+            Rect alan = yuz.Intersect(new Rect(0, 0, griKare.Width, griKare.Height));
+            using (Mat bolge = new Mat(griKare, alan))
+            {
+                Mat hazir = new Mat();
+                Cv2.Resize(bolge, hazir, new Size(YuzTanici.YuzBoyutu, YuzTanici.YuzBoyutu), 0, 0, InterpolationFlags.Area);
+                Cv2.EqualizeHist(hazir, hazir);
+                return hazir;
+            }
         }
     }
 }

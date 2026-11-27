@@ -24,6 +24,17 @@ namespace YuzTanima
         private int okunamayanKareSayisi;
         private int fpsKareSayisi;
 
+        private const int EnAzOrnekSayisi = 5;
+        private static readonly Color HazirRengi = Color.FromArgb(39, 174, 96);
+        private static readonly Color UyariRengi = Color.FromArgb(211, 84, 0);
+        private static readonly Color NotrRengi = Color.FromArgb(100, 100, 100);
+
+        private readonly YuzTanici tanici = new YuzTanici();
+        private readonly OrnekDeposu depo = new OrnekDeposu();
+        private readonly Dictionary<string, DateTime> sonGorulmeler = new Dictionary<string, DateTime>();
+        private string otomatikOrnekKisi;
+        private int otomatikOrnekSayaci;
+
         public AnaForm()
         {
             InitializeComponent();
@@ -34,11 +45,22 @@ namespace YuzTanima
             tmrKamera.Tick += TmrKamera_Tick;
             Shown += AnaForm_Shown;
             FormClosing += AnaForm_FormClosing;
+            btnOrnekEkle.Click += BtnOrnekEkle_Click;
+            btnOtomatikOrnek.Click += BtnOtomatikOrnek_Click;
+            tmrOrnek.Tick += TmrOrnek_Tick;
+            btnKisiSil.Click += BtnKisiSil_Click;
+            btnKlasorAc.Click += BtnKlasorAc_Click;
+            btnModeliEgit.Click += BtnModeliEgit_Click;
+            lvKisiler.SelectedIndexChanged += LvKisiler_SelectedIndexChanged;
+            txtKisiAdi.KeyDown += TxtKisiAdi_KeyDown;
+            trkEsik.ValueChanged += TrkEsik_ValueChanged;
         }
 
         private void AnaForm_Shown(object sender, EventArgs e)
         {
             ModelleriYukle();
+            KisileriYenile();
+            KayitliModeliYukle();
             DugmeleriGuncelle();
         }
 
@@ -71,6 +93,10 @@ namespace YuzTanima
             btnKameraBaslat.Enabled = modelVar && !kameraAcik;
             btnKameraDurdur.Enabled = kameraAcik;
             btnGorselSec.Enabled = modelVar;
+            btnOrnekEkle.Enabled = modelVar && !tmrOrnek.Enabled;
+            btnOtomatikOrnek.Enabled = kameraAcik && !tmrOrnek.Enabled;
+            btnKisiSil.Enabled = !tmrOrnek.Enabled;
+            btnModeliEgit.Enabled = !tmrOrnek.Enabled;
         }
 
         private void BtnKameraBaslat_Click(object sender, EventArgs e)
@@ -116,6 +142,7 @@ namespace YuzTanima
         private void KamerayiDurdur()
         {
             tmrKamera.Stop();
+            OtomatikOrnegiBitir(false);
             kamera.Kapat();
             lblFps.Text = "FPS: -";
             DugmeleriGuncelle();
@@ -190,6 +217,7 @@ namespace YuzTanima
             }
             secilenGoruntu = GoruntuIslemleri.Kucult(okunan, 1280, 960);
             okunan.Dispose();
+            sonGorulmeler.Clear();
 
             GoruntuyuIsle(secilenGoruntu);
             DugmeleriGuncelle();
@@ -204,6 +232,13 @@ namespace YuzTanima
             foreach (Rect konum in algilayici.YuzleriBul(gri))
             {
                 TespitEdilenYuz yuz = new TespitEdilenYuz(konum);
+                if (tanici.Egitildi)
+                {
+                    using (Mat hazirYuz = GoruntuIslemleri.YuzuHazirla(gri, konum))
+                    {
+                        yuz.Sonuc = tanici.Tani(hazirYuz);
+                    }
+                }
                 yuzler.Add(yuz);
             }
 
@@ -221,6 +256,7 @@ namespace YuzTanima
             sonGriKare = gri;
             sonYuzler = yuzler;
             lblYuzSayisi.Text = "Yüz: " + yuzler.Count;
+            SonuclariYaz(yuzler);
         }
 
         private void EkranaYansit(Bitmap resim)
@@ -230,6 +266,363 @@ namespace YuzTanima
             if (eskiResim != null)
             {
                 eskiResim.Dispose();
+            }
+        }
+
+        private void KisileriYenile()
+        {
+            lvKisiler.BeginUpdate();
+            lvKisiler.Items.Clear();
+            foreach (KisiBilgisi kisi in depo.KisileriListele())
+            {
+                ListViewItem satir = new ListViewItem(kisi.Ad);
+                satir.SubItems.Add(kisi.OrnekSayisi.ToString());
+                lvKisiler.Items.Add(satir);
+            }
+            lvKisiler.EndUpdate();
+        }
+
+        private void KayitliModeliYukle()
+        {
+            try
+            {
+                if (tanici.Yukle(depo.AnaKlasor))
+                {
+                    ModelDurumunuYaz("Kayıtlı model yüklendi: " + tanici.KisiSayisi + " kişi", HazirRengi);
+                }
+                else
+                {
+                    ModelDurumunuYaz("Model: henüz eğitilmedi", NotrRengi);
+                }
+            }
+            catch (Exception ex)
+            {
+                tanici.Sifirla();
+                ModelDurumunuYaz("Model dosyası okunamadı, yeniden eğitin", UyariRengi);
+                MessageBox.Show("Kayıtlı tanıma modeli açılamadı:\n" + ex.Message +
+                    "\n\nYüz örnekleriniz duruyor, \"Modeli Eğit\" butonuyla modeli yeniden oluşturabilirsiniz.",
+                    "Model Dosyası Hatası", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            }
+        }
+
+        private void ModelDurumunuYaz(string metin, Color renk)
+        {
+            lblModelDurum.Text = metin;
+            lblModelDurum.ForeColor = renk;
+        }
+
+        private void ModelDegisti()
+        {
+            if (tanici.Egitildi)
+            {
+                ModelDurumunuYaz("Örnekler değişti, modeli yeniden eğitin", UyariRengi);
+            }
+            else
+            {
+                ModelDurumunuYaz("Örnek ekleyin, sonra modeli eğitin", NotrRengi);
+            }
+        }
+
+        private string KisiAdiniAl()
+        {
+            string kisiAdi = OrnekDeposu.AdiTemizle(txtKisiAdi.Text);
+            if (kisiAdi.Length == 0)
+            {
+                MessageBox.Show("Önce örnek eklenecek kişinin adını yazın.", "Kişi Adı Gerekli",
+                    MessageBoxButtons.OK, MessageBoxIcon.Information);
+                txtKisiAdi.Focus();
+                return null;
+            }
+            return kisiAdi;
+        }
+
+        private TespitEdilenYuz EnBuyukYuz()
+        {
+            TespitEdilenYuz enBuyuk = null;
+            foreach (TespitEdilenYuz yuz in sonYuzler)
+            {
+                if (enBuyuk == null || yuz.Alan > enBuyuk.Alan)
+                {
+                    enBuyuk = yuz;
+                }
+            }
+            return enBuyuk;
+        }
+
+        private int OrnekKaydet(string kisiAdi, TespitEdilenYuz yuz)
+        {
+            using (Mat hazirYuz = GoruntuIslemleri.YuzuHazirla(sonGriKare, yuz.Konum))
+            {
+                return depo.OrnekKaydet(kisiAdi, hazirYuz);
+            }
+        }
+
+        private void TxtKisiAdi_KeyDown(object sender, KeyEventArgs e)
+        {
+            if (e.KeyCode == Keys.Enter)
+            {
+                e.SuppressKeyPress = true;
+                BtnOrnekEkle_Click(sender, e);
+            }
+        }
+
+        private void BtnOrnekEkle_Click(object sender, EventArgs e)
+        {
+            string kisiAdi = KisiAdiniAl();
+            if (kisiAdi == null)
+            {
+                return;
+            }
+
+            TespitEdilenYuz yuz = EnBuyukYuz();
+            if (sonGriKare == null || yuz == null)
+            {
+                MessageBox.Show("Görüntüde yüz bulunamadı. Kamerayı başlatın ya da içinde yüz olan bir görüntü seçin.",
+                    "Yüz Bulunamadı", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                return;
+            }
+
+            try
+            {
+                int toplam = OrnekKaydet(kisiAdi, yuz);
+                KisileriYenile();
+                ModelDegisti();
+                lblDurum.Text = kisiAdi + " için örnek eklendi (toplam " + toplam + " örnek).";
+                if (sonYuzler.Count > 1)
+                {
+                    lblDurum.Text += " Görüntüde birden fazla yüz olduğu için en büyük yüz kullanıldı.";
+                }
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show("Örnek kaydedilemedi:\n" + ex.Message, "Hata", MessageBoxButtons.OK, MessageBoxIcon.Error);
+            }
+        }
+
+        private void BtnOtomatikOrnek_Click(object sender, EventArgs e)
+        {
+            string kisiAdi = KisiAdiniAl();
+            if (kisiAdi == null)
+            {
+                return;
+            }
+            if (!kamera.Acik)
+            {
+                MessageBox.Show("Otomatik örnek çekmek için önce kamerayı başlatın.", "Kamera Kapalı",
+                    MessageBoxButtons.OK, MessageBoxIcon.Information);
+                return;
+            }
+
+            otomatikOrnekKisi = kisiAdi;
+            otomatikOrnekSayaci = 0;
+            prgOrnek.Value = 0;
+            tmrOrnek.Start();
+            DugmeleriGuncelle();
+            lblDurum.Text = kisiAdi + " için örnek çekiliyor... Başınızı yavaşça biraz sağa sola çevirin.";
+        }
+
+        private void TmrOrnek_Tick(object sender, EventArgs e)
+        {
+            if (sonGriKare == null || sonYuzler.Count != 1)
+            {
+                lblDurum.Text = "Örnek için görüntüde sadece bir yüz olmalı (" + otomatikOrnekSayaci + "/" + prgOrnek.Maximum + ")";
+                return;
+            }
+
+            try
+            {
+                OrnekKaydet(otomatikOrnekKisi, sonYuzler[0]);
+            }
+            catch (Exception ex)
+            {
+                OtomatikOrnegiBitir(false);
+                MessageBox.Show("Örnek kaydedilemedi:\n" + ex.Message, "Hata", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                return;
+            }
+
+            otomatikOrnekSayaci++;
+            prgOrnek.Value = otomatikOrnekSayaci;
+            lblDurum.Text = otomatikOrnekKisi + " için örnek çekiliyor... (" + otomatikOrnekSayaci + "/" + prgOrnek.Maximum + ")";
+
+            if (otomatikOrnekSayaci >= prgOrnek.Maximum)
+            {
+                OtomatikOrnegiBitir(true);
+            }
+        }
+
+        private void OtomatikOrnegiBitir(bool tamamlandi)
+        {
+            if (!tmrOrnek.Enabled)
+            {
+                return;
+            }
+
+            tmrOrnek.Stop();
+            if (otomatikOrnekSayaci > 0)
+            {
+                KisileriYenile();
+                ModelDegisti();
+            }
+            DugmeleriGuncelle();
+
+            if (tamamlandi)
+            {
+                lblDurum.Text = otomatikOrnekKisi + " için " + otomatikOrnekSayaci + " örnek eklendi. Şimdi \"Modeli Eğit\" butonuna basabilirsiniz.";
+            }
+        }
+
+        private void LvKisiler_SelectedIndexChanged(object sender, EventArgs e)
+        {
+            if (lvKisiler.SelectedItems.Count > 0)
+            {
+                txtKisiAdi.Text = lvKisiler.SelectedItems[0].Text;
+            }
+        }
+
+        private void BtnKisiSil_Click(object sender, EventArgs e)
+        {
+            if (lvKisiler.SelectedItems.Count == 0)
+            {
+                MessageBox.Show("Silmek için listeden bir kişi seçin.", "Kişi Seçilmedi",
+                    MessageBoxButtons.OK, MessageBoxIcon.Information);
+                return;
+            }
+
+            string kisiAdi = lvKisiler.SelectedItems[0].Text;
+            DialogResult cevap = MessageBox.Show("\"" + kisiAdi + "\" ve bütün yüz örnekleri silinsin mi?", "Kişiyi Sil",
+                MessageBoxButtons.YesNo, MessageBoxIcon.Question);
+            if (cevap != DialogResult.Yes)
+            {
+                return;
+            }
+
+            try
+            {
+                depo.KisiSil(kisiAdi);
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show("Kişi silinemedi:\n" + ex.Message, "Hata", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                return;
+            }
+
+            KisileriYenile();
+            ModelDegisti();
+            txtKisiAdi.Clear();
+            lblDurum.Text = kisiAdi + " ve örnekleri silindi.";
+        }
+
+        private void BtnKlasorAc_Click(object sender, EventArgs e)
+        {
+            Process.Start(new ProcessStartInfo { FileName = depo.KisilerKlasoru, UseShellExecute = true });
+        }
+
+        private void BtnModeliEgit_Click(object sender, EventArgs e)
+        {
+            Cursor = Cursors.WaitCursor;
+            lblDurum.Text = "Örnekler yükleniyor ve model eğitiliyor...";
+            statusStrip.Refresh();
+
+            Dictionary<string, List<Mat>> tumOrnekler = depo.OrnekleriYukle();
+            Dictionary<string, List<Mat>> egitimOrnekleri = new Dictionary<string, List<Mat>>();
+            List<string> atlananlar = new List<string>();
+
+            foreach (KeyValuePair<string, List<Mat>> kisi in tumOrnekler)
+            {
+                if (kisi.Value.Count >= EnAzOrnekSayisi)
+                {
+                    egitimOrnekleri.Add(kisi.Key, kisi.Value);
+                }
+                else
+                {
+                    atlananlar.Add(kisi.Key + " (" + kisi.Value.Count + ")");
+                }
+            }
+
+            try
+            {
+                if (egitimOrnekleri.Count < 2)
+                {
+                    Cursor = Cursors.Default;
+                    lblDurum.Text = "Model eğitilemedi: yeterli örnek yok.";
+                    MessageBox.Show("Modeli eğitmek için en az 2 farklı kişi (etiket) ve her kişi için en az " + EnAzOrnekSayisi + " örnek gerekli.\n\n" +
+                        "İpucu: Sadece kendi yüzünüzle deneyecekseniz \"Semanur\" ve \"Semanur Gozluklu\" gibi iki ayrı etiket açıp " +
+                        "farklı görünümlerle örnek ekleyebilirsiniz.",
+                        "Yetersiz Örnek", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                    return;
+                }
+
+                tanici.Egit(egitimOrnekleri);
+                tanici.Kaydet(depo.AnaKlasor);
+
+                ModelDurumunuYaz("Model hazır: " + tanici.KisiSayisi + " kişi, " + tanici.OrnekSayisi + " örnek", HazirRengi);
+                lblDurum.Text = "Model eğitildi ve kaydedildi.";
+                if (atlananlar.Count > 0)
+                {
+                    lblDurum.Text += " Örneği az olduğu için atlananlar: " + string.Join(", ", atlananlar);
+                }
+            }
+            catch (Exception ex)
+            {
+                lblDurum.Text = "Model eğitilemedi.";
+                MessageBox.Show("Model eğitilirken hata oluştu:\n" + ex.Message, "Eğitim Hatası",
+                    MessageBoxButtons.OK, MessageBoxIcon.Error);
+            }
+            finally
+            {
+                foreach (List<Mat> resimler in tumOrnekler.Values)
+                {
+                    foreach (Mat resim in resimler)
+                    {
+                        resim.Dispose();
+                    }
+                }
+                Cursor = Cursors.Default;
+            }
+
+            sonGorulmeler.Clear();
+            AyarDegisti();
+        }
+
+        private void TrkEsik_ValueChanged(object sender, EventArgs e)
+        {
+            tanici.Esik = trkEsik.Value;
+            lblEsik.Text = "Eşik değeri: " + trkEsik.Value;
+            AyarDegisti();
+        }
+
+        private void AyarDegisti()
+        {
+            if (!kamera.Acik && secilenGoruntu != null && algilayici != null)
+            {
+                GoruntuyuIsle(secilenGoruntu);
+            }
+        }
+
+        private void SonuclariYaz(List<TespitEdilenYuz> yuzler)
+        {
+            foreach (TespitEdilenYuz yuz in yuzler)
+            {
+                if (yuz.Sonuc == null)
+                {
+                    continue;
+                }
+
+                string ad = yuz.Sonuc.KisiAdi;
+                DateTime sonGorulme;
+                if (sonGorulmeler.TryGetValue(ad, out sonGorulme) && (DateTime.Now - sonGorulme).TotalSeconds < 5)
+                {
+                    continue;
+                }
+                sonGorulmeler[ad] = DateTime.Now;
+
+                string satir = DateTime.Now.ToString("HH:mm:ss") + "  " + ad.PadRight(12) + " %" +
+                    yuz.Sonuc.GuvenYuzdesi.ToString().PadRight(4) + "mesafe: " + yuz.Sonuc.Mesafe.ToString("0.0");
+                lstSonuclar.Items.Insert(0, satir);
+                if (lstSonuclar.Items.Count > 100)
+                {
+                    lstSonuclar.Items.RemoveAt(lstSonuclar.Items.Count - 1);
+                }
             }
         }
 
@@ -252,6 +645,7 @@ namespace YuzTanima
         private void AnaForm_FormClosing(object sender, FormClosingEventArgs e)
         {
             tmrKamera.Stop();
+            tmrOrnek.Stop();
             kamera.Dispose();
             kare.Dispose();
             if (secilenGoruntu != null)
@@ -266,6 +660,7 @@ namespace YuzTanima
             {
                 algilayici.Dispose();
             }
+            tanici.Dispose();
         }
     }
 }

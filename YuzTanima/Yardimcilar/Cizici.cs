@@ -10,6 +10,8 @@ namespace YuzTanima.Yardimcilar
     public static class Cizici
     {
         private static readonly Color AlgilananRengi = Color.FromArgb(52, 152, 219);
+        private static readonly Color TaninanRengi = Color.FromArgb(46, 204, 113);
+        private static readonly Color BilinmeyenRengi = Color.FromArgb(231, 76, 60);
 
         public static void Ciz(Bitmap resim, List<TespitEdilenYuz> yuzler)
         {
@@ -28,6 +30,12 @@ namespace YuzTanima.Yardimcilar
                     Rectangle kutu = new Rectangle(yuz.Konum.X, yuz.Konum.Y, yuz.Konum.Width, yuz.Konum.Height);
                     Color renk = AlgilananRengi;
                     string etiket = "Yüz " + (i + 1);
+
+                    if (yuz.Sonuc != null)
+                    {
+                        renk = yuz.Sonuc.Tanindi ? TaninanRengi : BilinmeyenRengi;
+                        etiket = yuz.Sonuc.EtiketYazisi;
+                    }
 
                     using (Pen kalem = new Pen(renk, cizgiKalinligi))
                     {
