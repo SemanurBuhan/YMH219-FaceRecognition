@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Threading;
 using OpenCvSharp;
 using YuzTanima.Modeller;
 using YuzTanima.Yardimcilar;
@@ -16,7 +17,7 @@ namespace YuzTanima.Servisler
 
         public OrnekDeposu()
         {
-            AnaKlasor = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), "YuzTanima");
+            AnaKlasor = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "YuzTanima");
             KisilerKlasoru = Path.Combine(AnaKlasor, "Kisiler");
             AlgilananlarKlasoru = Path.Combine(AnaKlasor, "Algilananlar");
             Directory.CreateDirectory(KisilerKlasoru);
@@ -46,9 +47,32 @@ namespace YuzTanima.Servisler
         public void KisiSil(string kisiAdi)
         {
             string klasor = Path.Combine(KisilerKlasoru, kisiAdi);
-            if (Directory.Exists(klasor))
+            if (!Directory.Exists(klasor))
             {
-                Directory.Delete(klasor, true);
+                return;
+            }
+
+            for (int deneme = 1; deneme <= 5; deneme++)
+            {
+                try
+                {
+                    foreach (string dosya in Directory.GetFiles(klasor))
+                    {
+                        File.SetAttributes(dosya, FileAttributes.Normal);
+                        File.Delete(dosya);
+                    }
+                    File.SetAttributes(klasor, FileAttributes.Normal);
+                    Directory.Delete(klasor, true);
+                    return;
+                }
+                catch (IOException) when (deneme < 5)
+                {
+                    Thread.Sleep(300);
+                }
+                catch (UnauthorizedAccessException) when (deneme < 5)
+                {
+                    Thread.Sleep(300);
+                }
             }
         }
 
