@@ -12,7 +12,7 @@ Nesne Tabanlı Programlama dersi için yaptığım, **OpenCV** kullanan bir yüz
 
 <img src="screenshots/02-gizlilik-modu.png" width="700">
 
-> Ekran görüntülerinde gerçek bir kişi yerine yapay zekâ ile üretilmiş bir yüz görseli (Pixabay) kullandım.
+
 
 ## Kullanılan Teknolojiler
 
