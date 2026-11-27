@@ -6,6 +6,8 @@ namespace YuzTanima.Modeller
     {
         public Rect Konum { get; }
         public TanimaSonucu Sonuc { get; set; }
+        public bool Gulumsuyor { get; set; }
+        public bool Gizlendi { get; set; }
 
         public TespitEdilenYuz(Rect konum)
         {

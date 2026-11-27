@@ -17,7 +17,7 @@ namespace YuzTanima.Servisler
         private LBPHFaceRecognizer model;
         private readonly List<string> kisiler = new List<string>();
 
-        public double Esik { get; set; } = 75;
+        public double Esik { get; set; } = 90;
         public bool Egitildi => model != null && kisiler.Count > 0;
         public int KisiSayisi => kisiler.Count;
         public int OrnekSayisi { get; private set; }

@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Drawing;
+using System.Drawing.Imaging;
 using System.IO;
 using System.Windows.Forms;
 using OpenCvSharp;
@@ -34,6 +35,8 @@ namespace YuzTanima
         private readonly Dictionary<string, DateTime> sonGorulmeler = new Dictionary<string, DateTime>();
         private string otomatikOrnekKisi;
         private int otomatikOrnekSayaci;
+        private DateTime sonYuzKaydi = DateTime.MinValue;
+        private int kaydedilenYuzSayisi;
 
         public AnaForm()
         {
@@ -54,6 +57,10 @@ namespace YuzTanima
             lvKisiler.SelectedIndexChanged += LvKisiler_SelectedIndexChanged;
             txtKisiAdi.KeyDown += TxtKisiAdi_KeyDown;
             trkEsik.ValueChanged += TrkEsik_ValueChanged;
+            chkGulumseme.CheckedChanged += AyarKutusu_CheckedChanged;
+            chkGizlilik.CheckedChanged += AyarKutusu_CheckedChanged;
+            chkYuzKaydet.CheckedChanged += ChkYuzKaydet_CheckedChanged;
+            btnFotoKaydet.Click += BtnFotoKaydet_Click;
         }
 
         private void AnaForm_Shown(object sender, EventArgs e)
@@ -83,6 +90,14 @@ namespace YuzTanima
                     "Model Dosyası Hatası", MessageBoxButtons.OK, MessageBoxIcon.Error);
                 return;
             }
+
+            string gulumsemeModeli = Path.Combine(klasor, "haarcascade_smile.xml");
+            if (!algilayici.GulumsemeModeliniYukle(gulumsemeModeli))
+            {
+                chkGulumseme.Checked = false;
+                chkGulumseme.Enabled = false;
+                chkGulumseme.Text = "Gülümseme algılama (model dosyası yok)";
+            }
         }
 
         private void DugmeleriGuncelle()
@@ -97,6 +112,7 @@ namespace YuzTanima
             btnOtomatikOrnek.Enabled = kameraAcik && !tmrOrnek.Enabled;
             btnKisiSil.Enabled = !tmrOrnek.Enabled;
             btnModeliEgit.Enabled = !tmrOrnek.Enabled;
+            btnFotoKaydet.Enabled = picGoruntu.Image != null;
         }
 
         private void BtnKameraBaslat_Click(object sender, EventArgs e)
@@ -239,11 +255,27 @@ namespace YuzTanima
                         yuz.Sonuc = tanici.Tani(hazirYuz);
                     }
                 }
+                if (chkGulumseme.Checked)
+                {
+                    yuz.Gulumsuyor = algilayici.GulumsuyorMu(gri, konum);
+                }
+                yuz.Gizlendi = chkGizlilik.Checked && (yuz.Sonuc == null || !yuz.Sonuc.Tanindi);
                 yuzler.Add(yuz);
             }
 
             using (Mat goruntu = kaynak.Clone())
             {
+                if (chkYuzKaydet.Checked)
+                {
+                    AlgilananYuzleriKaydet(kaynak, yuzler);
+                }
+                foreach (TespitEdilenYuz yuz in yuzler)
+                {
+                    if (yuz.Gizlendi)
+                    {
+                        GoruntuIslemleri.Bulaniklastir(goruntu, yuz.Konum);
+                    }
+                }
                 Bitmap resim = goruntu.ToBitmap();
                 Cizici.Ciz(resim, yuzler);
                 EkranaYansit(resim);
@@ -267,6 +299,7 @@ namespace YuzTanima
             {
                 eskiResim.Dispose();
             }
+            btnFotoKaydet.Enabled = true;
         }
 
         private void KisileriYenile()
@@ -622,6 +655,86 @@ namespace YuzTanima
                 if (lstSonuclar.Items.Count > 100)
                 {
                     lstSonuclar.Items.RemoveAt(lstSonuclar.Items.Count - 1);
+                }
+            }
+        }
+
+        private void AyarKutusu_CheckedChanged(object sender, EventArgs e)
+        {
+            AyarDegisti();
+        }
+
+        private void ChkYuzKaydet_CheckedChanged(object sender, EventArgs e)
+        {
+            if (chkYuzKaydet.Checked)
+            {
+                lblDurum.Text = "Algılanan yüzler şu klasöre kaydedilecek: " + depo.AlgilananlarKlasoru;
+                AyarDegisti();
+            }
+        }
+
+        private void AlgilananYuzleriKaydet(Mat kaynak, List<TespitEdilenYuz> yuzler)
+        {
+            if ((DateTime.Now - sonYuzKaydi).TotalSeconds < 2)
+            {
+                return;
+            }
+
+            int kaydedilen = 0;
+            try
+            {
+                foreach (TespitEdilenYuz yuz in yuzler)
+                {
+                    if (yuz.Gizlendi)
+                    {
+                        continue;
+                    }
+                    using (Mat kesilenYuz = GoruntuIslemleri.YuzuKes(kaynak, yuz.Konum))
+                    {
+                        depo.AlgilananYuzuKaydet(kesilenYuz);
+                    }
+                    kaydedilen++;
+                }
+            }
+            catch (Exception ex)
+            {
+                chkYuzKaydet.Checked = false;
+                MessageBox.Show("Yüz kaydedilemedi, kaydetme kapatıldı:\n" + ex.Message, "Hata",
+                    MessageBoxButtons.OK, MessageBoxIcon.Error);
+                return;
+            }
+
+            if (kaydedilen > 0)
+            {
+                sonYuzKaydi = DateTime.Now;
+                kaydedilenYuzSayisi += kaydedilen;
+                lblDurum.Text = "Algılanan yüzler kaydediliyor... (bu oturumda " + kaydedilenYuzSayisi + " yüz)";
+            }
+        }
+
+        private void BtnFotoKaydet_Click(object sender, EventArgs e)
+        {
+            if (picGoruntu.Image == null)
+            {
+                return;
+            }
+
+            using (Bitmap kopya = new Bitmap(picGoruntu.Image))
+            {
+                dlgFotoKaydet.FileName = "yuz_tanima_" + DateTime.Now.ToString("yyyyMMdd_HHmmss") + ".png";
+                if (dlgFotoKaydet.ShowDialog() != DialogResult.OK)
+                {
+                    return;
+                }
+
+                try
+                {
+                    kopya.Save(dlgFotoKaydet.FileName, ImageFormat.Png);
+                    lblDurum.Text = "Fotoğraf kaydedildi: " + Path.GetFileName(dlgFotoKaydet.FileName);
+                }
+                catch (Exception ex)
+                {
+                    MessageBox.Show("Fotoğraf kaydedilemedi:\n" + ex.Message, "Hata", MessageBoxButtons.OK, MessageBoxIcon.Error);
                 }
             }
         }

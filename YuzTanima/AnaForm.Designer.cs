@@ -259,7 +259,7 @@ namespace YuzTanima
             this.lblEsik.Location = new System.Drawing.Point(14, 22);
             this.lblEsik.Name = "lblEsik";
             this.lblEsik.TabIndex = 0;
-            this.lblEsik.Text = "Eşik değeri: 75";
+            this.lblEsik.Text = "Eşik değeri: 90";
             this.lblEsikBilgi.Font = new System.Drawing.Font("Segoe UI", 8.5F);
             this.lblEsikBilgi.ForeColor = System.Drawing.Color.FromArgb(120, 120, 120);
             this.lblEsikBilgi.Location = new System.Drawing.Point(150, 23);
@@ -277,7 +277,7 @@ namespace YuzTanima
             this.trkEsik.SmallChange = 5;
             this.trkEsik.TabIndex = 2;
             this.trkEsik.TickFrequency = 10;
-            this.trkEsik.Value = 75;
+            this.trkEsik.Value = 90;
             this.grpSonuclar.Font = new System.Drawing.Font("Segoe UI", 10F, System.Drawing.FontStyle.Bold);
             this.grpSonuclar.Location = new System.Drawing.Point(666, 450);
             this.grpSonuclar.Name = "grpSonuclar";

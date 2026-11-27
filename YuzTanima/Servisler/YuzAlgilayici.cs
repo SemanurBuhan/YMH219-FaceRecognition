@@ -10,6 +10,7 @@ namespace YuzTanima.Servisler
         private const int AlgilamaGenisligi = 480;
 
         private readonly CascadeClassifier yuzModeli;
+        private CascadeClassifier gulumsemeModeli;
 
         public YuzAlgilayici(string modelDosyasi)
         {
@@ -50,9 +51,54 @@ namespace YuzTanima.Servisler
             return yuzler;
         }
 
+        public bool GulumsemeModeliniYukle(string modelDosyasi)
+        {
+            if (!File.Exists(modelDosyasi))
+            {
+                return false;
+            }
+
+            gulumsemeModeli = new CascadeClassifier(modelDosyasi);
+            if (gulumsemeModeli.Empty())
+            {
+                gulumsemeModeli.Dispose();
+                gulumsemeModeli = null;
+                return false;
+            }
+            return true;
+        }
+
+        public bool GulumsemeHazir => gulumsemeModeli != null;
+
+        public bool GulumsuyorMu(Mat griKare, Rect yuz)
+        {
+            if (!GulumsemeHazir)
+            {
+                return false;
+            }
+
+            Rect agizBolgesi = new Rect(yuz.X, yuz.Y + yuz.Height / 2, yuz.Width, yuz.Height / 2);
+            agizBolgesi = agizBolgesi.Intersect(new Rect(0, 0, griKare.Width, griKare.Height));
+            if (agizBolgesi.Width < 40 || agizBolgesi.Height < 20)
+            {
+                return false;
+            }
+
+            using (Mat bolge = new Mat(griKare, agizBolgesi))
+            {
+                Rect[] gulumsemeler = gulumsemeModeli.DetectMultiScale(bolge, 1.7, 22, HaarDetectionTypes.ScaleImage,
+                    new Size(yuz.Width / 4, yuz.Height / 10));
+                return gulumsemeler.Length > 0;
+            }
+        }
+
         public void Dispose()
         {
             yuzModeli.Dispose();
+            if (gulumsemeModeli != null)
+            {
+                gulumsemeModeli.Dispose();
+            }
         }
     }
 }

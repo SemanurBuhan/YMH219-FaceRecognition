@@ -12,11 +12,13 @@ namespace YuzTanima.Servisler
     {
         public string AnaKlasor { get; }
         public string KisilerKlasoru { get; }
+        public string AlgilananlarKlasoru { get; }
 
         public OrnekDeposu()
         {
             AnaKlasor = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), "YuzTanima");
             KisilerKlasoru = Path.Combine(AnaKlasor, "Kisiler");
+            AlgilananlarKlasoru = Path.Combine(AnaKlasor, "Algilananlar");
             Directory.CreateDirectory(KisilerKlasoru);
         }
 
@@ -76,6 +78,14 @@ namespace YuzTanima.Servisler
                 }
             }
             return ornekler;
+        }
+
+        public string AlgilananYuzuKaydet(Mat yuz)
+        {
+            Directory.CreateDirectory(AlgilananlarKlasoru);
+            string dosya = Path.Combine(AlgilananlarKlasoru, "yuz_" + DateTime.Now.ToString("yyyyMMdd_HHmmss_fff") + ".png");
+            GoruntuIslemleri.DosyayaYaz(yuz, dosya);
+            return dosya;
         }
 
         public static string AdiTemizle(string ad)

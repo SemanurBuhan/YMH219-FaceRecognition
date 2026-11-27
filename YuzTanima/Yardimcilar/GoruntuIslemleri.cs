@@ -61,5 +61,32 @@ namespace YuzTanima.Yardimcilar
                 return hazir;
             }
         }
+
+        public static Mat YuzuKes(Mat kare, Rect yuz)
+        {
+            int pay = yuz.Width / 6;
+            Rect alan = new Rect(yuz.X - pay, yuz.Y - pay, yuz.Width + pay * 2, yuz.Height + pay * 2);
+            alan = alan.Intersect(new Rect(0, 0, kare.Width, kare.Height));
+            using (Mat bolge = new Mat(kare, alan))
+            {
+                return bolge.Clone();
+            }
+        }
+
+        public static void Bulaniklastir(Mat kare, Rect yuz)
+        {
+            Rect alan = yuz.Intersect(new Rect(0, 0, kare.Width, kare.Height));
+            if (alan.Width < 2 || alan.Height < 2)
+            {
+                return;
+            }
+
+            using (Mat bolge = new Mat(kare, alan))
+            using (Mat kucuk = new Mat())
+            {
+                Cv2.Resize(bolge, kucuk, new Size(12, 12), 0, 0, InterpolationFlags.Area);
+                Cv2.Resize(kucuk, bolge, bolge.Size(), 0, 0, InterpolationFlags.Nearest);
+            }
+        }
     }
 }

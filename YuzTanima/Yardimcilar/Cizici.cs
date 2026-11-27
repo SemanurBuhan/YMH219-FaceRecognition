@@ -12,6 +12,8 @@ namespace YuzTanima.Yardimcilar
         private static readonly Color AlgilananRengi = Color.FromArgb(52, 152, 219);
         private static readonly Color TaninanRengi = Color.FromArgb(46, 204, 113);
         private static readonly Color BilinmeyenRengi = Color.FromArgb(231, 76, 60);
+        private static readonly Color GulumsemeRengi = Color.FromArgb(241, 196, 15);
+        private static readonly Color GizliRengi = Color.FromArgb(127, 140, 141);
 
         public static void Ciz(Bitmap resim, List<TespitEdilenYuz> yuzler)
         {
@@ -37,11 +39,22 @@ namespace YuzTanima.Yardimcilar
                         etiket = yuz.Sonuc.EtiketYazisi;
                     }
 
+                    if (yuz.Gizlendi)
+                    {
+                        renk = GizliRengi;
+                        etiket = "Gizlendi";
+                    }
+
                     using (Pen kalem = new Pen(renk, cizgiKalinligi))
                     {
                         g.DrawRectangle(kalem, kutu);
                     }
                     EtiketCiz(g, yazi, etiket, renk, Color.White, kutu.Left, kutu.Top, true);
+
+                    if (yuz.Gulumsuyor)
+                    {
+                        EtiketCiz(g, yazi, "Gülümsüyor :)", GulumsemeRengi, Color.FromArgb(40, 40, 40), kutu.Left, kutu.Bottom, false);
+                    }
                 }
             }
         }
